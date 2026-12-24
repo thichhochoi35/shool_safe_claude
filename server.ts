@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { createApiApp } from './src/server/app.ts';
 import { EdgeManager } from './src/server/edge/manager.ts';
+import { Outbound, backup } from './src/server/outbound.ts';
 import { Persistence } from './src/server/persist.ts';
 import { AppStore } from './src/server/store.ts';
 
@@ -76,6 +77,20 @@ async function startServer() {
     });
     await edge.start();
     console.log('[edge] Đã khởi động Ingest cho', [...edge.runtimes.keys()].join(', '));
+  }
+
+  const env = process.env;
+  new Outbound(store, {
+    sirenUrl: env.SIREN_WEBHOOK_URL, secondUrl: env.SECOND_CHANNEL_WEBHOOK_URL,
+    heartbeatUrl: env.HEARTBEAT_URL, token: env.OUTBOUND_TOKEN, schoolCode: env.SCHOOL_CODE,
+  }).start();
+  if (persistence && env.BACKUP_DIR && env.BACKUP_KEY) {
+    const runBackup = () => {
+      try { persistence.save(store); backup(persistence.file, env.BACKUP_DIR!, env.BACKUP_KEY!); }
+      catch (e) { console.error('[backup] THẤT BẠI:', (e as Error).message); }
+    };
+    runBackup();
+    setInterval(runBackup, 24 * 3600_000).unref();
   }
 
   const app = createApiApp(store, { edge });
