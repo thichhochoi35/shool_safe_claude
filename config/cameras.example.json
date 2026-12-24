@@ -1,0 +1,10 @@
+{
+  "zones": [
+    { "id": "zone-courtyard", "name": "Sân trường", "location_type": "Sân", "audio_approved": true },
+    { "id": "zone-corridor", "name": "Hành lang tầng 1", "location_type": "Hành lang", "audio_approved": false }
+  ],
+  "cameras": [
+    { "id": "cam-01", "name": "CAM-01 Sân trường", "zone_id": "zone-courtyard", "rtsp_url": "rtsp://192.168.1.51:554/stream2" },
+    { "id": "cam-02", "name": "CAM-02 Hành lang", "zone_id": "zone-corridor", "rtsp_url": "rtsp://192.168.1.52:554/stream2" }
+  ]
+}

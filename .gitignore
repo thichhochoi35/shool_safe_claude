@@ -1,0 +1,19 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+
+# Biến môi trường (giữ lại các tệp mẫu)
+.env*
+!.env.example
+!.env.demo.example
+
+# Tệp PWA sinh ra khi chạy dev
+dev-dist/
+
+# Dữ liệu chạy thật / bí mật (không đưa lên git)
+data/
+secrets/cameras.json
+config/cameras.json
