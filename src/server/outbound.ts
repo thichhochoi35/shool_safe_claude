@@ -2,11 +2,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pushTo, type PushSend } from './push.ts';
 import type { AppStore } from './store.ts';
 import type { NotificationAttempt } from '../shared/types.ts';
 
 export interface OutboundConfig {
-  sirenUrl?: string; secondUrl?: string; heartbeatUrl?: string; token?: string; schoolCode?: string;
+  sirenUrl?: string; secondUrl?: string; heartbeatUrl?: string; token?: string; schoolCode?: string; push?: PushSend;
 }
 
 async function post(url: string, body: unknown, cfg: OutboundConfig, key?: string): Promise<void> {
@@ -41,13 +42,24 @@ export class Outbound {
     if (this.busy.has(a.id)) return;
     if (a.channel === 'IN_APP' || a.channel === 'DASHBOARD_ONLY') { this.seen.add(a.id); return; }
     const url = a.channel === 'LOCAL_SIREN' ? this.cfg.sirenUrl : a.channel === 'SECOND_CHANNEL' ? this.cfg.secondUrl : undefined;
-    if (!url) return this.finish(a, 'FAILED', 'CHƯA GỬI: kênh chưa được cấu hình');
+    const isPush = a.channel === 'WEB_PUSH' && !!this.cfg.push;
+    if (!url && !isPush) return this.finish(a, 'FAILED', 'CHƯA GỬI: kênh chưa được cấu hình');
     this.busy.add(a.id);
     a.status = 'QUEUED';
     const alert = this.store.alerts.find((x) => x.id === a.alert_id);
     try {
       // Không gửi tên, hình, âm thanh ra ngoài (TC-PRV-06)
-      await post(url, { alert_id: a.alert_id, channel: a.channel, level: alert?.level, is_drill: alert?.is_drill, at: a.created_at }, this.cfg, a.id);
+      if (isPush) {
+        // Người nhận ghi theo tên; không khớp tên nào thì gửi mọi thiết bị đã đăng ký (thà báo thừa còn hơn sót)
+        const ids = this.store.users.filter((u) => a.recipient.includes(u.full_name)).map((u) => u.id);
+        const n = await pushTo(this.store, this.cfg.push!, ids.length ? ids : null, {
+          title: `SchoolWatch: cảnh báo Mức ${alert?.level}${alert?.is_drill ? ' (DIỄN TẬP)' : ''}`,
+          body: `Mã ${a.alert_id} · ${this.store.zones?.find((z) => z.id === alert?.zone_id)?.name ?? alert?.zone_id} · ${a.created_at}. Đăng nhập để xem.`,
+          tag: a.alert_id, level: alert?.level, silent: alert?.level === 3,
+        });
+        return this.finish(a, 'SENT', `dịch vụ push nhận cho ${n} thiết bị (chưa chắc đã hiển thị)`);
+      }
+      await post(url!, { alert_id: a.alert_id, channel: a.channel, level: alert?.level, is_drill: alert?.is_drill, at: a.created_at }, this.cfg, a.id);
       this.finish(a, 'SENT', 'đã gửi, đầu nhận xác nhận');
     } catch (e) {
       const n = (this.tries.get(a.id) ?? 0) + 1;

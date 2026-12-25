@@ -1,3 +1,4 @@
+import { vapidSender, pushTo } from './push.ts';
 import crypto from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -1984,6 +1985,8 @@ export function createApiApp(store = new AppStore(), options: ApiAppOptions = {}
       id: crypto.randomUUID(),
       user_id: req.currentUser!.id,
       endpoint,
+      keys: !simulated && req.body?.keys?.p256dh && req.body?.keys?.auth
+        ? { p256dh: String(req.body.keys.p256dh), auth: String(req.body.keys.auth) } : undefined,
       kind: (simulated ? 'IN_APP_SIMULATED' : 'WEB_PUSH') as 'IN_APP_SIMULATED' | 'WEB_PUSH',
       created_at: formatVnIso(),
     };
@@ -1992,10 +1995,19 @@ export function createApiApp(store = new AppStore(), options: ApiAppOptions = {}
     return sendOk(res, { subscription: sub }, 201);
   });
 
-  app.post('/api/v1/push/test', requireAuth, requireFeature('NOT-05'), (req: Request, res: Response) => {
+  app.post('/api/v1/push/test', requireAuth, requireFeature('NOT-05'), async (req: Request, res: Response) => {
     const subs = store.pushSubscriptions.filter((x) => x.user_id === req.currentUser!.id);
     if (subs.length === 0) {
       return sendError(res, 409, 'NO_PUSH_SUBSCRIPTION', 'Thiết bị chưa đăng ký Web Push hợp lệ nên không thể gửi thử.', req.traceId);
+    }
+    const send = vapidSender();
+    if (send && subs.some((x) => x.keys)) {
+      try {
+        const n = await pushTo(store, send, [req.currentUser!.id], { title: 'SchoolWatch: thông báo THỬ', body: 'Nếu thấy thông báo này, thiết bị nhận được Web Push.' });
+        return sendOk(res, { in_app_only: false, queued: true, simulated: false, delivered: false, delivery_confirmed: false, subscriptions: n, message: 'Dịch vụ push đã nhận. Hãy kiểm tra thông báo trên thiết bị.' });
+      } catch (e) {
+        return sendError(res, 502, 'PUSH_FAILED', `Gửi thử thất bại: ${(e as Error).message}`, req.traceId);
+      }
     }
     // Web Push không bảo đảm chuyển phát: "đã xếp hàng" không có nghĩa "đã nhận" (Đặc tả 6.1)
     return sendOk(res, {

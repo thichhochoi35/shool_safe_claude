@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createApiApp } from './src/server/app.ts';
 import { EdgeManager } from './src/server/edge/manager.ts';
 import { Outbound, backup } from './src/server/outbound.ts';
+import { vapidSender } from './src/server/push.ts';
 import { Persistence } from './src/server/persist.ts';
 import { AppStore } from './src/server/store.ts';
 
@@ -81,6 +82,7 @@ async function startServer() {
 
   const env = process.env;
   new Outbound(store, {
+    push: vapidSender(env),
     sirenUrl: env.SIREN_WEBHOOK_URL, secondUrl: env.SECOND_CHANNEL_WEBHOOK_URL,
     heartbeatUrl: env.HEARTBEAT_URL, token: env.OUTBOUND_TOKEN, schoolCode: env.SCHOOL_CODE,
   }).start();

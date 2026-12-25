@@ -197,7 +197,7 @@ export class AppStore {
     last_ping_at: formatVnIso(),
     endpoint: 'heartbeat-outside.schoolwatch.vn',
   };
-  public pushSubscriptions: Array<{ id: string; user_id: string; endpoint: string; kind?: 'WEB_PUSH' | 'IN_APP_SIMULATED'; created_at: string }> = [];
+  public pushSubscriptions: Array<{ keys?: { p256dh: string; auth: string }; id: string; user_id: string; endpoint: string; kind?: 'WEB_PUSH' | 'IN_APP_SIMULATED'; created_at: string }> = [];
   public sseBuffer: SseBufferedEvent[] = [];
   public sseListeners = new Set<(evt: SseBufferedEvent) => void>();
   private featureFilePath: string;

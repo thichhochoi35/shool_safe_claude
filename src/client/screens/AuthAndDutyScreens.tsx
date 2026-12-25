@@ -360,8 +360,16 @@ export const DeviceNotificationSettingsScreen: React.FC<{ onToast: (msg: string,
         const res = await Notification.requestPermission();
         setPermState(res);
       }
-      await apiClient.callForFeature('NOT-01', 'POST', '/push/subscriptions', { endpoint: `webpush://${window.location.host}/sub` });
-      onToast('Đã đăng ký nhận thông báo Web Push VAPID');
+      const cfg = await apiClient.callForFeature<{ vapid_public_key: string | null }>('NOT-01', 'GET', '/push/config');
+      if (cfg.vapid_public_key && 'serviceWorker' in navigator && 'PushManager' in window) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cfg.vapid_public_key });
+        await apiClient.callForFeature('NOT-01', 'POST', '/push/subscriptions', sub.toJSON());
+        onToast('Đã đăng ký Web Push trên thiết bị này');
+      } else {
+        await apiClient.callForFeature('NOT-01', 'POST', '/push/subscriptions', { endpoint: `webpush://${window.location.host}/sub` });
+        onToast('CHỈ mô phỏng trong ứng dụng: chưa cấu hình VAPID hoặc trình duyệt không hỗ trợ', true);
+      }
     } catch (e) {
       onToast((e as Error).message, true);
     }
@@ -383,7 +391,7 @@ export const DeviceNotificationSettingsScreen: React.FC<{ onToast: (msg: string,
         </button>
         <button
           type="button"
-          onClick={() => apiClient.callForFeature('NOT-05', 'POST', '/push/test', {}).then(() => onToast('Đã gửi thử thông báo thành công')).catch((e) => onToast(e.message, true))}
+          onClick={() => apiClient.callForFeature('NOT-05', 'POST', '/push/test', {}).then((r) => onToast((r as { message?: string }).message ?? 'Đã xếp hàng thông báo thử')).catch((e) => onToast(e.message, true))}
           className="min-h-[44px] px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold"
         >
           Gửi thử thông báo
