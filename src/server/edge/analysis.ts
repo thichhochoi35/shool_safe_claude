@@ -13,7 +13,7 @@ export const PAD_VALUE = 114;
 
 export interface Box { x1: number; y1: number; x2: number; y2: number; score: number }
 export interface Signal {
-  type: 'VID-02' | 'VID-03' | 'VID-05' | 'VID-06' | 'VID-07' | 'VID-08' | 'AUD-01' | 'AUD-03' | 'AUD-04' | 'AUD-05';
+  type: 'VID-02' | 'VID-03' | 'VID-04' | 'VID-05' | 'VID-06' | 'VID-07' | 'VID-08' | 'AUD-01' | 'AUD-02' | 'AUD-06' | 'AUD-07' | 'AUD-03' | 'AUD-04' | 'AUD-05';
   confidence: number;
   duration_sec?: number;
   self_recovered?: boolean;

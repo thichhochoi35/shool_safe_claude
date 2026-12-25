@@ -9,9 +9,13 @@ import path from 'node:path';
 import type { CameraRecord, EventRecord, EvidenceRecord, SignalType, UserAccount, ZoneRecord } from '../../shared/types.ts';
 import { formatVnIso, type AppStore } from '../store.ts';
 import {
-  BehaviorAnalyzer, QualityMonitor, Tracker, grayDownsample, motionEnergy, type Box, type Signal,
+  BehaviorAnalyzer, DEFAULT_BEHAVIOR_PARAMS, QualityMonitor, Tracker, grayDownsample, motionEnergy, type Box, type Signal,
 } from './analysis.ts';
 import { AudioAnalyzer } from './audio.ts';
+import { loadSoundEngine, SoundDetector } from './sound.ts';
+import { StrikeDetector } from './strike.ts';
+
+const soundEngine = loadSoundEngine();
 import { CameraIngest, sanitizeUrl, type IngestState } from './ingest.ts';
 import { YoloxPersonDetector } from './yolox.ts';
 
@@ -73,7 +77,7 @@ interface CamRuntime {
   quality: QualityMonitor;
   tracker: Tracker;
   behavior: BehaviorAnalyzer;
-  audio: AudioAnalyzer;
+  audio: AudioAnalyzer; sound?: SoundDetector; strike: StrikeDetector;
   prevGray: Uint8Array | null;
   lastQualityAt: number;
   lastDetectAt: number;
@@ -140,7 +144,7 @@ export class EdgeManager {
         ...(this.opts.ingestOverrides ?? {}),
       });
       const rt: CamRuntime = {
-        ingest, quality: new QualityMonitor(), tracker: new Tracker(), behavior: new BehaviorAnalyzer(), audio: new AudioAnalyzer(),
+        ingest, quality: new QualityMonitor(), tracker: new Tracker(), behavior: new BehaviorAnalyzer(), audio: new AudioAnalyzer(), sound: soundEngine && new SoundDetector(soundEngine), strike: new StrikeDetector(DEFAULT_BEHAVIOR_PARAMS.shove_motion_thr * 1.5),
         prevGray: null, lastQualityAt: 0, lastDetectAt: 0, degradedSince: null, healthySince: null, lastMetrics: null,
         active: new Map(), lastTriggerKey: '', lastTriggerAt: 0, detections: 0, persons: 0, lastPersonsAt: 0,
       };
@@ -222,6 +226,8 @@ export class EdgeManager {
     rt.ingest.on('frame', (frame: Uint8Array, t: number) => this.onFrame(cam.id, rt, frame, t));
     rt.ingest.on('audio', (pcm: Int16Array, t: number) => {
       const sigs = rt.audio.push(pcm, t);
+      const groups = new Set<string>(this.store.keywords.filter((k) => k.enabled).map((k) => k.group));
+      sigs.push(...(rt.sound?.push(pcm, groups) ?? []));
       if (sigs.length) this.onSignals(cam.id, rt, sigs, t);
     });
   }
@@ -270,6 +276,7 @@ export class EdgeManager {
       if (boxes.length) rt.lastPersonsAt = t;
       const tracks = rt.tracker.update(boxes, t);
       const sigs = rt.behavior.update(tracks, t, (b) => motionEnergy(prev, gray, b));
+      sigs.push(...rt.strike.update(tracks, t, (b) => motionEnergy(prev, gray, b)));
       if (sigs.length) this.onSignals(cameraId, rt, sigs, t);
     }).catch((e) => console.error('[edge] suy luận lỗi', (e as Error).message)).finally(() => { this.busy = false; });
   }

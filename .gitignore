@@ -17,3 +17,5 @@ dev-dist/
 data/
 secrets/cameras.json
 config/cameras.json
+models/audio-tagging/
+models/asr-vi/
