@@ -1,3 +1,4 @@
+import { registerP1, extendedStats } from './p1.ts';
 import { vapidSender, pushTo } from './push.ts';
 import crypto from 'node:crypto';
 import cookieParser from 'cookie-parser';
@@ -2413,6 +2414,8 @@ export function createApiApp(store = new AppStore(), options: ApiAppOptions = {}
   });
 
   // Reports (REP-01..11) — Always includes time_range and data_scope, NEVER ranks individuals/classes
+  registerP1(app, store, { auth: requireAuth, permit: requirePermission, feature: requireFeature });
+
   app.get('/api/v1/reports/:name', requireAuth, requirePermission('reports:read'), requireFeature('REP-01'), (req: Request, res: Response) => {
     if (!/^[a-z0-9_-]{1,40}$/i.test(req.params.name)) {
       return sendError(res, 400, 'INVALID_REPORT_NAME', 'Tên báo cáo không hợp lệ.', req.traceId);
@@ -2457,6 +2460,7 @@ export function createApiApp(store = new AppStore(), options: ApiAppOptions = {}
       },
       by_level: byLevel,
       by_zone: byZone,
+      ...extendedStats(store, fromMs, toMs),
     });
   });
 
